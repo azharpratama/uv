@@ -749,12 +749,23 @@ fn parse_url<T: Pep508Url>(
                 break;
             }
 
-            // If we see top-level whitespace, check if it's followed by a semicolon or hash. If so,
-            // end the URL at the last non-whitespace character.
+            // If we see top-level whitespace, check if it separates a marker, comment, or another
+            // requirement delimiter. If so, end the URL at the last non-whitespace character.
             if c.is_whitespace() {
                 let mut cursor = cursor.clone();
                 cursor.eat_whitespace();
-                if matches!(cursor.peek_char(), None | Some(';' | '#')) {
+                let separates_requirement = match cursor.peek_char() {
+                    None | Some(';' | '#') => true,
+                    Some('@') => {
+                        cursor.next();
+                        match cursor.peek_char() {
+                            None => true,
+                            Some(c) => c.is_whitespace(),
+                        }
+                    }
+                    Some(_) => false,
+                };
+                if separates_requirement {
                     break;
                 }
             }
@@ -1506,6 +1517,18 @@ mod tests {
         Expected one of `@`, `(`, `<`, `=`, `>`, `~`, `!`, `;`, found `%`
         numpy % 1.16
               ^
+        "
+        );
+    }
+
+    #[test]
+    fn error_url_with_second_at() {
+        assert_snapshot!(
+            parse_pep508_err("demo-pkg[full] @ file:///tmp/pkg @ invalid"),
+            @"
+        Expected end of input or `;`, found `@`
+        demo-pkg[full] @ file:///tmp/pkg @ invalid
+                                         ^
         "
         );
     }
